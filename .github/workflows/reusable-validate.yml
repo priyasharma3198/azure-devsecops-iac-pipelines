@@ -1,0 +1,37 @@
+name: Reusable Validate & Format
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: "Target environment (dev | uat | prod)"
+        required: true
+        type: string
+      working_directory:
+        description: "Path to environment Terraform root"
+        required: true
+        type: string
+
+jobs:
+  validate:
+    name: Terraform Validate (${{ inputs.environment }})
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout IaC Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.14.2"
+
+      - name: Terraform Format Check
+        run: terraform fmt -check -recursive
+
+      - name: Terraform Init (Validation Mode)
+        working-directory: ${{ inputs.working_directory }}
+        run: terraform init -backend=false
+
+      - name: Terraform Validate
+        working-directory: ${{ inputs.working_directory }}
+        run: terraform validate

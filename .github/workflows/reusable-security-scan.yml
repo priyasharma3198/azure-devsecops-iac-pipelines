@@ -1,0 +1,29 @@
+name: Reusable DevSecOps Security Scan
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        required: true
+        type: string
+      iac_root:
+        required: true
+        type: string
+
+jobs:
+  security-scan:
+    name: Security & HLD Guardrails (${{ inputs.environment }})
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Run Checkov IaC Policy Scan
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          directory: ${{ inputs.iac_root }}
+          framework: terraform
+          soft_fail: false
+
+      - name: Verify HLD Security Controls (WAF, NSG, Bastion, Key Vault)
+        run: python scripts/hld_security_guardrails.py --iac-root "${{ inputs.iac_root }}" --env "${{ inputs.environment }}"

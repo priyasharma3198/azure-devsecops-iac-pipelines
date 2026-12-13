@@ -1,0 +1,49 @@
+name: Reusable Drift Detection
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        required: true
+        type: string
+      working_directory:
+        required: true
+        type: string
+
+jobs:
+  drift-detection:
+    name: Detect Infrastructure Drift (${{ inputs.environment }})
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Azure OIDC Login
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.14.2"
+
+      - name: Run Detailed Exitcode Plan
+        id: drift
+        working-directory: ${{ inputs.working_directory }}
+        env:
+          TF_VAR_vm_admin_password: ${{ secrets.VM_ADMIN_PASSWORD }}
+        run: |
+          terraform init
+          set +e
+          terraform plan -detailed-exitcode -no-color > drift-plan.txt
+          echo "exitcode=$?" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Evaluate Drift Result
+        run: python scripts/evaluate_drift.py --exit-code "${{ steps.drift.outputs.exitcode }}" --env "${{ inputs.environment }}"

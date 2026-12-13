@@ -1,0 +1,30 @@
+name: Reusable FinOps Cost Estimation
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        required: true
+        type: string
+      working_directory:
+        required: true
+        type: string
+
+jobs:
+  cost-estimation:
+    name: Infracost Multi-Region Estimate (${{ inputs.environment }})
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Infracost
+        uses: infracost/actions/setup@v3
+        with:
+          api-key: ${{ secrets.INFRACOST_API_KEY }}
+
+      - name: Generate Cost Breakdown (India + USA Regions)
+        working-directory: ${{ inputs.working_directory }}
+        run: |
+          infracost breakdown --path . --format json --out-file infracost.json
+          python ../../scripts/summarize_cost_delta.py --input infracost.json --env "${{ inputs.environment }}"

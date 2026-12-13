@@ -1,0 +1,57 @@
+name: Multi-Stage DevSecOps Pipeline Orchestrator
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target environment"
+        required: true
+        default: "dev"
+        type: choice
+        options: [dev, uat, prod]
+
+jobs:
+  validate:
+    uses: ./.github/workflows/reusable-validate.yml
+    with:
+      environment: ${{ github.event.inputs.environment || 'dev' }}
+      working_directory: environments/${{ github.event.inputs.environment || 'dev' }}
+
+  security_scan:
+    needs: validate
+    uses: ./.github/workflows/reusable-security-scan.yml
+    with:
+      environment: ${{ github.event.inputs.environment || 'dev' }}
+      iac_root: .
+
+  cost_estimation:
+    needs: validate
+    uses: ./.github/workflows/reusable-cost-estimation.yml
+    with:
+      environment: ${{ github.event.inputs.environment || 'dev' }}
+      working_directory: environments/${{ github.event.inputs.environment || 'dev' }}
+    secrets: inherit
+
+  apply:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'schedule'
+    needs: [security_scan, cost_estimation]
+    uses: ./.github/workflows/reusable-apply.yml
+    with:
+      environment: ${{ github.event.inputs.environment || 'dev' }}
+      working_directory: environments/${{ github.event.inputs.environment || 'dev' }}
+    secrets: inherit
+
+  drift_detection:
+    if: github.event_name == 'schedule'
+    needs: validate
+    uses: ./.github/workflows/reusable-drift-detection.yml
+    with:
+      environment: prod
+      working_directory: environments/prod
+    secrets: inherit
